@@ -17,5 +17,5 @@ export const GUEST_FEE = 6; // pounds per guest per booking
 export const BOOKING_WINDOW_DAYS = { standard: 7, premium: 14 } as const;
 export const MAX_UPCOMING_BOOKINGS = { standard: 2, premium: 4 } as const;
 
-export const FULL_REFUND_NOTICE_HOURS = 24; // cancel at least this long before start for a full refund
+export const FULL_REFUND_NOTICE_HOURS = 48; // cancel at least this long before start for a full refund
 export const LATE_CANCEL_REFUND = 0.5; // later than that: half the price back
