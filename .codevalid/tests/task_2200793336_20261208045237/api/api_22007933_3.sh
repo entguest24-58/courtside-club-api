@@ -22,7 +22,7 @@ find_earliest_slot_from() {
 }
 
 # Given
-cv_step Given "Register a member and create a booking at the 24-hour full-refund boundary" $LINENO
+cv_step Given "Register a member and create a booking at the 24-hour refund boundary" $LINENO
 
 cv_prereq "Register standard member" $LINENO
 MEMBER_PAYLOAD=$(jq -nc \
@@ -59,24 +59,24 @@ if [ -z "$BOOKING_ID" ] || [ -z "$BOOKING_PRICE" ]; then
 fi
 
 # When
-cv_step When "Cancel the booking at least 24 hours before its start time" $LINENO
+cv_step When "Cancel the booking at least 24 hours (but under 48 hours) before its start time" $LINENO
 cv_http POST "/bookings/${BOOKING_ID}/cancel"
 CANCEL_STATUS="$CV_HTTP_STATUS"
 CANCEL_BODY="$CV_HTTP_BODY"
 
 # Then
-cv_step Then "Verify booking is marked cancelled with a full refund, not half" $LINENO
+cv_step Then "Verify booking is marked cancelled with a half refund (full refund requires 48h notice)" $LINENO
 if [ "$CANCEL_STATUS" != "200" ]; then
   cv_fail "expected HTTP 200 from cancel, got $CANCEL_STATUS: $CANCEL_BODY" $LINENO
 fi
 ACTUAL_REFUND=$(jq -r '.refund // "null"' <<< "$CANCEL_BODY")
-if ! jq -e --argjson price "$BOOKING_PRICE" '.status == "cancelled" and (.refund | type == "number") and .refund == $price' <<< "$CANCEL_BODY" >/dev/null; then
-  cv_fail "expected full refund ($BOOKING_PRICE) when cancelling >= 24h before start (notice=${NOTICE_SECS}s), got refund=$ACTUAL_REFUND: $CANCEL_BODY" $LINENO
+if ! jq -e --argjson price "$BOOKING_PRICE" '.status == "cancelled" and (.refund | type == "number") and .refund == ($price / 2)' <<< "$CANCEL_BODY" >/dev/null; then
+  cv_fail "expected half refund (price $BOOKING_PRICE / 2) when cancelling between 24h and 48h before start (notice=${NOTICE_SECS}s), got refund=$ACTUAL_REFUND: $CANCEL_BODY" $LINENO
 fi
 
 cv_http GET "/bookings/${BOOKING_ID}" 200
-if ! jq -e --argjson price "$BOOKING_PRICE" '.status == "cancelled" and (.refund | type == "number") and .refund == $price' <<< "$CV_HTTP_BODY" >/dev/null; then
-  cv_fail "expected persisted booking status=cancelled and full refund=$BOOKING_PRICE, got: $CV_HTTP_BODY" $LINENO
+if ! jq -e --argjson price "$BOOKING_PRICE" '.status == "cancelled" and (.refund | type == "number") and .refund == ($price / 2)' <<< "$CV_HTTP_BODY" >/dev/null; then
+  cv_fail "expected persisted booking status=cancelled and half refund of price $BOOKING_PRICE, got: $CV_HTTP_BODY" $LINENO
 fi
 
 # Cleanup
