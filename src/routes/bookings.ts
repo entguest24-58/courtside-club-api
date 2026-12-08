@@ -13,7 +13,7 @@ bookingsRouter.post("/", (req, res) => {
   const { member, court } = resolve(input);
   const now = new Date();
   assertCanBook(member, court.id, input.date, input.startHour, input.hours, now);
-  const price = priceBooking(member.tier, court, input.date, input.startHour, input.hours);
+  const price = priceBooking(member.tier, court, input.date, input.startHour, input.hours, input.guests);
   const booking = {
     id: nextId("bk"),
     memberId: member.id,
@@ -21,6 +21,7 @@ bookingsRouter.post("/", (req, res) => {
     date: input.date,
     startHour: input.startHour,
     hours: input.hours,
+    guests: input.guests,
     price: price.total,
     status: "confirmed" as const,
     createdAt: now.toISOString(),

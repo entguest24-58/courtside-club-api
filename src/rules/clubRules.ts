@@ -9,7 +9,10 @@ export const PEAK_RATE = 28; // pounds per court hour
 export const INDOOR_SURCHARGE = 5; // pounds per hour on indoor courts
 export const PEAK_START_WEEKDAY = 17; // Mon-Fri from 17:00; Sat and Sun are peak all day
 
-export const PREMIUM_DISCOUNT = 0.2; // 20% off the court price
+export const PREMIUM_DISCOUNT = 0.2; // 20% off the court price (never applies to guest fees)
+
+export const MAX_GUESTS = 3; // guests a member can bring on one booking
+export const GUEST_FEE = 6; // pounds per guest per booking
 
 export const BOOKING_WINDOW_DAYS = { standard: 7, premium: 14 } as const;
 export const MAX_UPCOMING_BOOKINGS = { standard: 2, premium: 4 } as const;

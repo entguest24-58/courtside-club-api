@@ -1,5 +1,6 @@
 import { Court, Tier } from "../store";
 import {
+  GUEST_FEE,
   INDOOR_SURCHARGE,
   OFF_PEAK_RATE,
   PEAK_RATE,
@@ -12,6 +13,7 @@ export interface PriceBreakdown {
   lines: { hour: number; peak: boolean; rate: number }[];
   courtPrice: number;
   discount: number;
+  guestFee: { guests: number; perGuest: number; amount: number };
   total: number;
 }
 
@@ -20,8 +22,18 @@ export function isPeakHour(date: string, hour: number): boolean {
   return hour >= PEAK_START_WEEKDAY;
 }
 
-/** Price a booking hour by hour; premium members get their discount on the court price. */
-export function priceBooking(tier: Tier, court: Court, date: string, startHour: number, hours: number): PriceBreakdown {
+/**
+ * Price a booking hour by hour; premium members get their discount on the court price.
+ * Guest fees are a flat amount per guest per booking and are never discounted.
+ */
+export function priceBooking(
+  tier: Tier,
+  court: Court,
+  date: string,
+  startHour: number,
+  hours: number,
+  guests = 0,
+): PriceBreakdown {
   const lines = [];
   for (let h = startHour; h < startHour + hours; h++) {
     const peak = isPeakHour(date, h);
@@ -30,7 +42,8 @@ export function priceBooking(tier: Tier, court: Court, date: string, startHour: 
   }
   const courtPrice = lines.reduce((sum, l) => sum + l.rate, 0);
   const discount = tier === "premium" ? round2(courtPrice * PREMIUM_DISCOUNT) : 0;
-  return { lines, courtPrice, discount, total: round2(courtPrice - discount) };
+  const guestFee = { guests, perGuest: GUEST_FEE, amount: round2(guests * GUEST_FEE) };
+  return { lines, courtPrice, discount, guestFee, total: round2(courtPrice - discount + guestFee.amount) };
 }
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;

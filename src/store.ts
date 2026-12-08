@@ -21,7 +21,8 @@ export interface Booking {
   date: string; // YYYY-MM-DD (club local time)
   startHour: number; // 0-23
   hours: number;
-  price: number; // in pounds
+  guests: number; // 0-3
+  price: number; // in pounds, court price after discount plus guest fees
   status: "confirmed" | "cancelled";
   refund?: number;
   createdAt: string;

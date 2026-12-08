@@ -8,5 +8,5 @@ export const quotesRouter = Router();
 quotesRouter.post("/", (req, res) => {
   const input = BookingInput.parse(req.body);
   const { member, court } = resolve(input);
-  res.json(priceBooking(member.tier, court, input.date, input.startHour, input.hours));
+  res.json(priceBooking(member.tier, court, input.date, input.startHour, input.hours, input.guests));
 });
