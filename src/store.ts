@@ -22,7 +22,7 @@ export interface Booking {
   startHour: number; // 0-23
   hours: number;
   guests: number; // 0-3
-  price: number; // in pounds, court price after discount plus guest fees
+  price: number; // in pounds, court price after discount plus guest fees and floodlights
   status: "confirmed" | "cancelled";
   refund?: number;
   createdAt: string;
