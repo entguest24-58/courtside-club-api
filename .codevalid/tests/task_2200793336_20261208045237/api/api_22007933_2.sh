@@ -5,24 +5,48 @@ source "${CODEVALID_ROOT:-.}/.codevalid/lib/cv.sh"
 BASE_URL="${BASE_URL:-http://app:6713}"
 RUN_ID="$(date +%s%N)-$$"
 
-find_earliest_slot_from() {
+floodlight_start_hour_for_month() {
+  local m="$1"
+  case "$m" in
+    12|1) echo 16 ;;
+    11|2) echo 17 ;;
+    *) echo 99 ;;
+  esac
+}
+
+find_floodlight_slot_in_window() {
   local min_epoch="$1"
-  local ts h
+  local max_epoch="$2"
+  local target_epoch="$3"
+  local ts h m fl_start diff best_diff best_ts best_h
   ts=$(( ((min_epoch + 3599) / 3600) * 3600 ))
-  while true; do
+  best_ts=""
+  best_diff=999999999
+  while [ "$ts" -le "$max_epoch" ]; do
     h=$((10#$(date -u -d "@$ts" +%H)))
-    if [ "$h" -ge 7 ] && [ "$h" -le 21 ]; then
-      break
+    m=$((10#$(date -u -d "@$ts" +%m)))
+    fl_start=$(floodlight_start_hour_for_month "$m")
+    if [ "$h" -ge "$fl_start" ] && [ "$h" -le 21 ]; then
+      diff=$((ts - target_epoch))
+      if [ "$diff" -lt 0 ]; then diff=$((-diff)); fi
+      if [ "$diff" -lt "$best_diff" ]; then
+        best_diff="$diff"
+        best_ts="$ts"
+        best_h="$h"
+      fi
     fi
     ts=$((ts + 3600))
   done
-  SLOT_DATE=$(date -u -d "@$ts" +%Y-%m-%d)
-  SLOT_HOUR="$h"
-  SLOT_EPOCH="$ts"
+  if [ -z "$best_ts" ]; then
+    return 1
+  fi
+  SLOT_DATE=$(date -u -d "@$best_ts" +%Y-%m-%d)
+  SLOT_HOUR="$best_h"
+  SLOT_EPOCH="$best_ts"
 }
 
 # Given
-cv_step Given "Register a member and create an upcoming booking with guest fees less than 24 hours ahead" $LINENO
+cv_step Given "Register a member and create an upcoming booking less than 24 hours ahead with guest fees and floodlights" $LINENO
 
 cv_prereq "Register standard member" $LINENO
 MEMBER_PAYLOAD=$(jq -nc \
@@ -35,11 +59,14 @@ if [ -z "$MEMBER_ID" ]; then
   cv_fail "expected member id in POST /members response, got: $CV_HTTP_BODY" $LINENO
 fi
 
-cv_prereq "Create booking ~5 hours ahead (strictly < 24h) with 2 guests" $LINENO
+cv_prereq "Create outdoor booking strictly less than 24 hours ahead during floodlight hours with 2 guests" $LINENO
 NOW_EPOCH=$(date -u +%s)
-find_earliest_slot_from "$((NOW_EPOCH + 5 * 3600))"
-if [ "$SLOT_EPOCH" -ge "$((NOW_EPOCH + 24 * 3600))" ]; then
-  cv_fail "computed slot ${SLOT_DATE}T${SLOT_HOUR}:00Z is not less than 24 hours ahead" $LINENO
+if ! find_floodlight_slot_in_window "$((NOW_EPOCH + 180))" "$((NOW_EPOCH + 24 * 3600 - 180))" "$((NOW_EPOCH + 5 * 3600))"; then
+  cv_fail "could not find a floodlight slot strictly within (0, 24h) from $(date -u -d "@$NOW_EPOCH" +%Y-%m-%dT%H:%M:%SZ)" $LINENO
+fi
+NOTICE_SECS=$((SLOT_EPOCH - NOW_EPOCH))
+if [ "$NOTICE_SECS" -le 0 ] || [ "$NOTICE_SECS" -ge $((24 * 3600)) ]; then
+  cv_fail "computed slot ${SLOT_DATE}T${SLOT_HOUR}:00Z is not strictly in (0, 24h) (notice=${NOTICE_SECS}s)" $LINENO
 fi
 
 BOOKING_PAYLOAD=$(jq -nc \
@@ -54,11 +81,12 @@ cv_http POST /bookings "$BOOKING_PAYLOAD" 201
 BOOKING_ID=$(jq -r '.id // empty' <<< "$CV_HTTP_BODY")
 BOOKING_PRICE=$(jq -r '.price // empty' <<< "$CV_HTTP_BODY")
 GUEST_FEE_AMOUNT=$(jq -r '.priceBreakdown.guestFee.amount // 0' <<< "$CV_HTTP_BODY")
+FLOODLIGHT_AMOUNT=$(jq -r '.priceBreakdown.floodlights.amount // 0' <<< "$CV_HTTP_BODY")
 if [ -z "$BOOKING_ID" ] || [ -z "$BOOKING_PRICE" ]; then
   cv_fail "expected booking id and price in POST /bookings response, got: $CV_HTTP_BODY" $LINENO
 fi
-if ! jq -e '.priceBreakdown.guestFee.amount > 0 and .price == .priceBreakdown.total' <<< "$CV_HTTP_BODY" >/dev/null; then
-  cv_fail "expected booking price to include positive guest fee (got guestFee=$GUEST_FEE_AMOUNT, body=$CV_HTTP_BODY)" $LINENO
+if ! jq -e '.priceBreakdown.guestFee.amount > 0 and .priceBreakdown.floodlights.amount > 0 and .price == .priceBreakdown.total' <<< "$CV_HTTP_BODY" >/dev/null; then
+  cv_fail "expected booking price to include positive guest fee and floodlight charge (got guestFee=$GUEST_FEE_AMOUNT, floodlights=$FLOODLIGHT_AMOUNT, body=$CV_HTTP_BODY)" $LINENO
 fi
 EXPECTED_REFUND=$(jq -n --argjson p "$BOOKING_PRICE" '(($p * 0.5) * 100 | round) / 100')
 
@@ -69,12 +97,12 @@ CANCEL_STATUS="$CV_HTTP_STATUS"
 CANCEL_BODY="$CV_HTTP_BODY"
 
 # Then
-cv_step Then "Verify booking is marked cancelled with half refund including half of guest fees" $LINENO
+cv_step Then "Verify booking is marked cancelled with half refund including half of guest fees and floodlights" $LINENO
 if [ "$CANCEL_STATUS" != "200" ]; then
   cv_fail "expected HTTP 200 from cancel, got $CANCEL_STATUS: $CANCEL_BODY" $LINENO
 fi
 if ! jq -e --argjson refund "$EXPECTED_REFUND" '.status == "cancelled" and (.refund | type == "number") and .refund == $refund' <<< "$CANCEL_BODY" >/dev/null; then
-  cv_fail "expected cancelled status and half refund ($EXPECTED_REFUND of $BOOKING_PRICE incl. guest fees $GUEST_FEE_AMOUNT), got: $CANCEL_BODY" $LINENO
+  cv_fail "expected cancelled status and half refund ($EXPECTED_REFUND of $BOOKING_PRICE incl. guest fees $GUEST_FEE_AMOUNT and floodlights $FLOODLIGHT_AMOUNT), got: $CANCEL_BODY" $LINENO
 fi
 
 cv_http GET "/bookings/${BOOKING_ID}" 200

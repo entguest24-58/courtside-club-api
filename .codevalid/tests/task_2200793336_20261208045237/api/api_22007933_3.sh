@@ -22,7 +22,7 @@ find_earliest_slot_from() {
 }
 
 # Given
-cv_step Given "Register a member and create a booking at the 24-hour refund boundary" $LINENO
+cv_step Given "Register a member and create a booking at the 24-hour full-refund boundary with guest fees" $LINENO
 
 cv_prereq "Register standard member" $LINENO
 MEMBER_PAYLOAD=$(jq -nc \
@@ -35,12 +35,12 @@ if [ -z "$MEMBER_ID" ]; then
   cv_fail "expected member id in POST /members response, got: $CV_HTTP_BODY" $LINENO
 fi
 
-cv_prereq "Create booking at earliest valid opening hour at least 24 hours ahead (and under 48 hours)" $LINENO
+cv_prereq "Create booking at earliest valid opening hour at least 24 hours ahead (and under 48 hours) with 2 guests" $LINENO
 NOW_EPOCH=$(date -u +%s)
-find_earliest_slot_from "$((NOW_EPOCH + 24 * 3600 + 120))"
+find_earliest_slot_from "$((NOW_EPOCH + 24 * 3600 + 60))"
 NOTICE_SECS=$((SLOT_EPOCH - NOW_EPOCH))
 if [ "$NOTICE_SECS" -lt $((24 * 3600)) ] || [ "$NOTICE_SECS" -ge $((48 * 3600)) ]; then
-  cv_fail "expected slot notice between 24h and 48h, got ${NOTICE_SECS}s (${SLOT_DATE}T${SLOT_HOUR}:00Z)" $LINENO
+  cv_fail "expected slot notice at least 24h and under 48h, got ${NOTICE_SECS}s (${SLOT_DATE}T${SLOT_HOUR}:00Z)" $LINENO
 fi
 
 BOOKING_PAYLOAD=$(jq -nc \
@@ -54,29 +54,33 @@ BOOKING_PAYLOAD=$(jq -nc \
 cv_http POST /bookings "$BOOKING_PAYLOAD" 201
 BOOKING_ID=$(jq -r '.id // empty' <<< "$CV_HTTP_BODY")
 BOOKING_PRICE=$(jq -r '.price // empty' <<< "$CV_HTTP_BODY")
+GUEST_FEE_AMOUNT=$(jq -r '.priceBreakdown.guestFee.amount // 0' <<< "$CV_HTTP_BODY")
 if [ -z "$BOOKING_ID" ] || [ -z "$BOOKING_PRICE" ]; then
   cv_fail "expected booking id and price in POST /bookings response, got: $CV_HTTP_BODY" $LINENO
 fi
+if ! jq -e '.priceBreakdown.guestFee.amount > 0 and .price == .priceBreakdown.total' <<< "$CV_HTTP_BODY" >/dev/null; then
+  cv_fail "expected booking price to include positive guest fee (got guestFee=$GUEST_FEE_AMOUNT, body=$CV_HTTP_BODY)" $LINENO
+fi
 
 # When
-cv_step When "Cancel the booking at least 24 hours (but under 48 hours) before its start time" $LINENO
+cv_step When "Cancel the booking at least 24 hours before its start time" $LINENO
 cv_http POST "/bookings/${BOOKING_ID}/cancel"
 CANCEL_STATUS="$CV_HTTP_STATUS"
 CANCEL_BODY="$CV_HTTP_BODY"
 
 # Then
-cv_step Then "Verify booking is marked cancelled with a half refund (full refund requires 48h notice)" $LINENO
+cv_step Then "Verify booking is marked cancelled with a full refund including all guest fees" $LINENO
 if [ "$CANCEL_STATUS" != "200" ]; then
   cv_fail "expected HTTP 200 from cancel, got $CANCEL_STATUS: $CANCEL_BODY" $LINENO
 fi
 ACTUAL_REFUND=$(jq -r '.refund // "null"' <<< "$CANCEL_BODY")
-if ! jq -e --argjson price "$BOOKING_PRICE" '.status == "cancelled" and (.refund | type == "number") and .refund == ($price / 2)' <<< "$CANCEL_BODY" >/dev/null; then
-  cv_fail "expected half refund (price $BOOKING_PRICE / 2) when cancelling between 24h and 48h before start (notice=${NOTICE_SECS}s), got refund=$ACTUAL_REFUND: $CANCEL_BODY" $LINENO
+if ! jq -e --argjson price "$BOOKING_PRICE" '.status == "cancelled" and (.refund | type == "number") and .refund == $price' <<< "$CANCEL_BODY" >/dev/null; then
+  cv_fail "expected full refund ($BOOKING_PRICE including guest fees $GUEST_FEE_AMOUNT) when cancelling at least 24h before start (notice=${NOTICE_SECS}s), got refund=$ACTUAL_REFUND: $CANCEL_BODY" $LINENO
 fi
 
 cv_http GET "/bookings/${BOOKING_ID}" 200
-if ! jq -e --argjson price "$BOOKING_PRICE" '.status == "cancelled" and (.refund | type == "number") and .refund == ($price / 2)' <<< "$CV_HTTP_BODY" >/dev/null; then
-  cv_fail "expected persisted booking status=cancelled and half refund of price $BOOKING_PRICE, got: $CV_HTTP_BODY" $LINENO
+if ! jq -e --argjson price "$BOOKING_PRICE" '.status == "cancelled" and (.refund | type == "number") and .refund == $price and (.cancelledAt | type == "string")' <<< "$CV_HTTP_BODY" >/dev/null; then
+  cv_fail "expected persisted booking status=cancelled and full refund=$BOOKING_PRICE, got: $CV_HTTP_BODY" $LINENO
 fi
 
 # Cleanup
