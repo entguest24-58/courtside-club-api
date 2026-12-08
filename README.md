@@ -36,8 +36,9 @@ includes it. More than 3 guests is refused with `422 too_many_guests`.
 
 ## Floodlights
 
-From November to February, bookings on the outdoor courts (1–3) pay £4 for every booked hour from 17:00
-onwards, peak or off-peak. The indoor court (4) never pays it. The premium discount does not apply to it.
+From November to February, bookings on the outdoor courts (1–3) pay £4 for every booked hour from 16:00
+onwards in December and January, and from 17:00 onwards in November and February, peak or off-peak. The
+indoor court (4) never pays it. The premium discount does not apply to it.
 Each hour in `lines` carries its `floodlight` charge, and quotes and the booking's `priceBreakdown` show the
 total as its own `floodlights` line (`label: "Floodlights"`, `hours`, `perHour`, `amount`); `total` includes it,
 and cancellation refunds it the same way as the rest of the booking.

@@ -1,8 +1,7 @@
 import { Court, Tier } from "../store";
 import {
   FLOODLIGHT_FEE,
-  FLOODLIGHT_MONTHS,
-  FLOODLIGHT_START_HOUR,
+  FLOODLIGHT_START_HOUR_BY_MONTH,
   GUEST_FEE,
   INDOOR_SURCHARGE,
   OFF_PEAK_RATE,
@@ -26,11 +25,15 @@ export function isPeakHour(date: string, hour: number): boolean {
   return hour >= PEAK_START_WEEKDAY;
 }
 
-/** Outdoor courts pay for floodlights on every hour from 17:00, November to February. */
+/**
+ * Outdoor courts pay for floodlights November to February: from 16:00 in December and January,
+ * from 17:00 in November and February.
+ */
 export function floodlightFee(court: Court, date: string, hour: number): number {
   if (court.indoor) return 0;
-  if (!FLOODLIGHT_MONTHS.includes(monthOf(date))) return 0;
-  return hour >= FLOODLIGHT_START_HOUR ? FLOODLIGHT_FEE : 0;
+  const startHour = FLOODLIGHT_START_HOUR_BY_MONTH[monthOf(date)];
+  if (startHour === undefined) return 0;
+  return hour >= startHour ? FLOODLIGHT_FEE : 0;
 }
 
 /**
