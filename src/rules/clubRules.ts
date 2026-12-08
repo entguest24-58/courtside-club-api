@@ -11,6 +11,11 @@ export const PEAK_START_WEEKDAY = 17; // Mon-Fri from 17:00; Sat and Sun are pea
 
 export const PREMIUM_DISCOUNT = 0.2; // 20% off the court price (never applies to guest fees)
 
+export const FLOODLIGHT_FEE = 4; // pounds per booked hour on outdoor courts (never discounted)
+// Months with a floodlight charge (November to February) and the hour it starts, peak or off-peak.
+// It gets dark earlier in December and January, so the charge starts at 16:00 then.
+export const FLOODLIGHT_START_HOUR_BY_MONTH: Record<number, number> = { 11: 17, 12: 16, 1: 16, 2: 17 };
+
 export const MAX_GUESTS = 3; // guests a member can bring on one booking
 export const GUEST_FEE = 6; // pounds per guest per booking
 
