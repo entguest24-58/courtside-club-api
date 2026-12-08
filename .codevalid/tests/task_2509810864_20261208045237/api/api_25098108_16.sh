@@ -36,7 +36,7 @@ QUOTE_STATUS="$CV_HTTP_STATUS"
 QUOTE_BODY="$CV_HTTP_BODY"
 
 # Then
-cv_step Then "Verify 16:00 is 20 with no floodlight charge, 17:00 is 28 with a 4 floodlight charge, and total is 52" $LINENO
+cv_step Then "Verify 16:00 is 20 with a 4 floodlight charge (January floodlights start at 16:00), 17:00 is 28 with a 4 floodlight charge, and total is 56" $LINENO
 
 if [ "$QUOTE_STATUS" != "200" ]; then
   cv_fail "expected HTTP 200 from POST /quotes, got $QUOTE_STATUS: $QUOTE_BODY" $LINENO
@@ -44,15 +44,15 @@ fi
 
 if ! jq -e '
   (.lines | length == 2) and
-  .lines[0].hour == 16 and .lines[0].peak == false and .lines[0].rate == 20 and .lines[0].floodlight == 0 and
+  .lines[0].hour == 16 and .lines[0].peak == false and .lines[0].rate == 20 and .lines[0].floodlight == 4 and
   .lines[1].hour == 17 and .lines[1].peak == true and .lines[1].rate == 28 and .lines[1].floodlight == 4 and
   .courtPrice == 48 and
   .discount == 0 and
   .guestFee.amount == 0 and
-  .floodlights.label == "Floodlights" and .floodlights.hours == 1 and .floodlights.perHour == 4 and .floodlights.amount == 4 and
-  .total == 52
+  .floodlights.label == "Floodlights" and .floodlights.hours == 2 and .floodlights.perHour == 4 and .floodlights.amount == 8 and
+  .total == 56
 ' <<< "$QUOTE_BODY" >/dev/null; then
-  cv_fail "expected 16:00 off-peak 20 (floodlight=0), 17:00 peak 28 (floodlight=4), Floodlights=4 (1h), total=52, got: $QUOTE_BODY" $LINENO
+  cv_fail "expected 16:00 off-peak 20 (floodlight=4), 17:00 peak 28 (floodlight=4), Floodlights=8 (2h), total=56, got: $QUOTE_BODY" $LINENO
 fi
 
 # Cleanup
